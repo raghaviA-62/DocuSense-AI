@@ -1,122 +1,41 @@
-# DocuSense AI
+# DocuSense AI — Python Flask Workspace
 
-**A cost-conscious document workspace built with Python and Flask.** Upload a document, choose an analysis mode, and turn lengthy content into useful summaries, answers, notes, and comparisons — with a built-in local analysis engine that works without an external API key.
+A multi-theme Flask document workspace with **no API key required**, **RS256 JWK/JWT authentication**, **10 analysis modes**, PDF/DOCX/TXT/MD/CSV extraction + paste text, instant keyword stats, document comparison, opt-in saved history, and multi-format export.
 
-## Highlights
-
-- **10 document analysis modes:** Executive Summary, Document Q&A, Key Takeaways, Action Items, Study Notes, Plain English, Email Summary, Slide Outline, Translate Summary, and Compare 2 Docs.
-- **Local-first processing:** the built-in analyzer supports core workflows without requiring a paid LLM API.
-- **Optional AI enhancement:** configure an OpenAI API key to enable LLM-powered outputs; Auto mode can fall back to local analysis when the API is unavailable.
-- **Multiple document formats:** PDF, DOCX, TXT, Markdown, and CSV, plus pasted text.
-- **Document comparison:** identify shared content, additions, removals, and notable differences between two documents.
-- **Authentication:** Flask session authentication and RS256 JWT access tokens, with a public JWK endpoint.
-- **User-controlled history:** save analysis results only when the history option is selected.
-- **Export options:** export results as TXT or Markdown, or use browser print/PDF.
-- **Four interface themes:** Indigo, Midnight Dark, Ocean Teal, and Sage Classic.
-
-## Tech Stack
-
+## 1. Requirements
 - Python 3.10+
-- Flask
-- HTML, CSS, JavaScript
-- SQLite
-- OpenAI Python SDK (optional)
-- PyJWT and cryptography (RS256/JWK authentication)
-- pypdf and python-docx (document extraction)
+- **No OpenAI API key is required** — the built-in local engine (`local_analyzer.py`) runs all 10 modes offline.
+- *(Optional)* An OpenAI API key in `.env` if you want LLM-powered outputs (and live neural translation).
 
-## Getting Started
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/raghaviA-62/DocuSense-AI.git
-cd DocuSense-AI
-```
-
-### 2. Create a virtual environment
-
-**Windows PowerShell**
-
+## 2. Install
+Windows PowerShell:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-```
-
-**macOS / Linux**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
 python -m pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables (optional)
+## 3. Configure environment (optional)
+Create a `.env` file to set a strong `FLASK_SECRET_KEY` (and optionally `OPENAI_API_KEY` / `OPENAI_MODEL`).
+If `JWK_PRIVATE_KEY_PEM` is not set, `jwk_auth.py` automatically generates and caches a local RSA-2048 key in `jwk_private.pem` (git-ignored).
 
-The local analysis engine does not require an API key. To use optional OpenAI-powered analysis, create a local `.env` file in the project directory and configure:
-
-```env
-FLASK_SECRET_KEY=replace-with-a-long-random-secret
-OPENAI_API_KEY=your-openai-api-key
-OPENAI_MODEL=gpt-4o-mini
-FLASK_DEBUG=false
-COOKIE_SECURE=false
+## 4. Run
+```powershell
+.\.venv\Scripts\python.exe app.py
 ```
+Open `http://127.0.0.1:5000`.
 
-Use a unique, strong `FLASK_SECRET_KEY`. Keep your real `.env` file private; it is excluded by `.gitignore`. Set `COOKIE_SECURE=true` when serving the application over HTTPS.
+## Key Features
+- **No-API-Key Local Engine (`local_analyzer.py`)**: Term-frequency sentence ranking, extractive Q&A, action/date extraction, plain-English rewriting, study notes + fill-in-the-blank quiz, email drafts, slide outlines, and `difflib` two-document comparison.
+- **Automatic Fallback**: In `Auto` mode, uses OpenAI when `OPENAI_API_KEY` is configured and working, otherwise seamlessly uses the local engine.
+- **4 Switchable Themes**: Indigo (default), Midnight Dark, Ocean Teal, and Sage Classic.
+- **Opt-In History & Multi-Export**: Raw uploaded files are never stored on disk; results are saved to SQLite only when checked. Export as `.txt`, `.md`, or Print/PDF.
 
-### 5. Start the application
+## JWK / JWT Authentication Endpoints
+- `GET /.well-known/jwks.json` — Public RFC 7517 JWK Set (`kty: RSA`, `alg: RS256`, `use: sig`, `kid`, `n`, `e`). Never exposes private key fields.
+- `POST /api/auth/token` — Submit JSON or form `username` + `password` to receive a signed RS256 `Bearer` JWT (`access_token`, `expires_in`, `kid`).
+- `GET /api/auth/me` — Verify the caller via either session cookie or `Authorization: Bearer <token>`.
+- All `/api/*` endpoints (`/api/inspect`, `/api/analyze`, `/api/history`) accept both Flask session cookies and `Bearer` JWT tokens.
 
-```bash
-python app.py
-```
-
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser.
-
-## Project Structure
-
-```text
-DocuSense-AI/
-├── app.py                 # Flask application and API routes
-├── jwk_auth.py            # JWK/JWT authentication helpers
-├── local_analyzer.py      # Offline/local document analysis engine
-├── requirements.txt       # Python dependencies
-├── templates/
-│   ├── landing.html       # Landing page
-│   ├── auth.html          # Authentication interface
-│   └── index.html         # Document workspace
-└── static/
-    ├── style.css          # Application styles and themes
-    └── theme.js           # Theme behavior
-```
-
-## Authentication API
-
-- `GET /.well-known/jwks.json` — returns the public JWK Set.
-- `POST /api/auth/token` — issues an RS256 bearer access token.
-- `GET /api/auth/me` — returns the authenticated user's profile.
-- Protected `/api/*` endpoints accept the Flask session or a bearer JWT.
-
-## Security Notes
-
-This project is intended as a local development starter. Before deploying it publicly:
-
-- Run behind HTTPS and enable secure cookies.
-- Set a strong, unique Flask secret key.
-- Keep private keys, API keys, local databases, and uploaded documents out of Git.
-- Add CSRF protection and rate limiting where appropriate.
-- Use a production WSGI server rather than Flask's development server.
-- Review authentication, session, and data-retention behavior for your deployment requirements.
-
-## Author
-
-**Raghavikasini A**  
-[GitHub: @raghaviA-62](https://github.com/raghaviA-62)
-
----
-
-*DocuSense AI — understand documents, not just read them.*
+## Important
+This is a local development starter. Before public deployment, use HTTPS, a strong `FLASK_SECRET_KEY`, `COOKIE_SECURE=true`, CSRF protection, rate limiting, and a production WSGI server (e.g., Gunicorn/Waitress).

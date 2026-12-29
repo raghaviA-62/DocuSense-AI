@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workspace — DocuSense AI</title>
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="bg-scene" aria-hidden="true">
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+  <div class="bg-orb bg-orb-3"></div>
+</div>
+
+<header class="navbar">
+  <a class="brand" href="{{ url_for('workspace') }}">
+    <span class="brand-icon">D</span>
+    DocuSense <span class="brand-muted">AI</span>
+  </a>
+  <div class="nav-actions">
+    <select class="theme-select" data-theme-picker aria-label="Choose color theme">
+      <option value="indigo">Indigo</option>
+      <option value="midnight">Midnight</option>
+      <option value="ocean">Ocean</option>
+      <option value="sage">Sage</option>
+    </select>
+    <span class="user-chip">
+      <span class="avatar">{{ user_name[:1]|upper }}</span>
+      {{ user_name }}
+    </span>
+    <form method="post" action="{{ url_for('logout') }}">
+      <button class="button button-secondary button-sm" type="submit">Sign out</button>
+    </form>
+  </div>
+</header>
+
+<main class="dashboard">
+  <section class="welcome-banner">
+    <div>
+      <div class="eyebrow eyebrow-light">Your Intelligent Document Workspace</div>
+      <h1>Hi, {{ user_name }}! 👋</h1>
+      <p>Upload PDF, DOCX, TXT, MD, or CSV files — or paste text directly — and pick from 10 AI analysis modes.</p>
+    </div>
+    <div class="ready-pill"><span></span> {{ 'OpenAI + Local Fallback' if ai_configured else 'Local Engine Ready · No API Key' }}</div>
+  </section>
+
+  <section class="stats-grid">
+    <article class="stat-card">
+      <span class="stat-icon">▤</span>
+      <div><small>Processed this session</small><strong id="processedCount">0</strong></div>
+    </article>
+    <article class="stat-card">
+      <span class="stat-icon">✧</span>
+      <div><small>AI analysis modes</small><strong>{{ ai_modes|length }}</strong></div>
+    </article>
+    <article class="stat-card">
+      <span class="stat-icon">◷</span>
+      <div><small>Last est. read time</small><strong id="lastReadTime" class="stat-word">—</strong></div>
+    </article>
+    <article class="stat-card">
+      <span class="stat-icon">⛨</span>
+      <div><small>Saved history items</small><strong id="savedCount">0</strong></div>
+    </article>
+  </section>
+
+  <div class="section-heading">
+    <h2>Document workspace</h2>
+    <p>Uploaded files are parsed in memory and never stored on disk. Outputs are saved only if you opt in below.</p>
+  </div>
+
+  <section class="workspace-grid">
+    <article class="panel">
+      <h3>1. Add your document</h3>
+      <p class="muted small">Upload PDF, DOCX, TXT, MD, or CSV (max 10 MB) — or paste text directly.</p>
+
+      <form id="analyzeForm">
+        <div class="source-tabs" role="tablist" aria-label="Document input method">
+          <button type="button" class="source-tab active" data-source="file">Upload file</button>
+          <button type="button" class="source-tab" data-source="paste">Paste text</button>
+        </div>
+
+        <div id="fileSourceBox">
+          <label class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" name="file" accept=".pdf,.docx,.txt,.md,.csv" hidden>
+            <span class="upload-symbol">↑</span>
+            <strong id="dropTitle">Drop your file here or click to browse</strong>
+            <small id="dropSubtitle">PDF, DOCX, TXT, MD, or CSV</small>
+          </label>
+        </div>
+
+        <div id="pasteSourceBox" hidden>
+          <textarea id="pastedText" name="pasted_text" rows="6" maxlength="100000" placeholder="Paste any article, notes, contract clause, or draft text here..."></textarea>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="button button-secondary button-sm" id="inspectBtn">Inspect stats &amp; keywords</button>
+          <button type="button" class="button button-secondary button-sm" id="clearInputBtn">Clear input</button>
+        </div>
+
+        <div id="inspectCard" class="inspect-card" hidden>
+          <div class="inspect-stats-row" id="inspectStats"></div>
+          <div class="keyword-chips" id="inspectKeywords"></div>
+        </div>
+
+        <label class="field-label">2. Choose an analysis mode</label>
+        <input type="hidden" id="modeInput" name="mode" value="summarize">
+        <div class="mode-picker-grid" role="radiogroup" aria-label="Analysis modes">
+          {% for item in ai_modes %}
+          <button
+            type="button"
+            class="mode-option-card {{ 'selected' if item.key == 'summarize' else '' }}"
+            data-mode="{{ item.key }}"
+            data-label="{{ item.label }}"
+            aria-checked="{{ 'true' if item.key == 'summarize' else 'false' }}"
+            role="radio"
+          >
+            <strong><span>{{ item.icon }}</span> {{ item.label }}</strong>
+            <small>{{ item.description }}</small>
+          </button>
+          {% endfor %}
+        </div>
+
+        <!-- Mode-specific controls -->
+        <div id="questionArea" hidden>
+          <label class="field-label" for="question">Your question</label>
+          <textarea id="question" name="question" maxlength="1000" rows="3" placeholder="What are the main points, deadlines, or conclusions of this document?"></textarea>
+        </div>
+
+        <div id="languageArea" hidden>
+          <label class="field-label" for="targetLanguage">Target language</label>
+          <select id="targetLanguage" name="target_language">
+            {% for lang in languages %}
+            <option value="{{ lang }}">{{ lang }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div id="compareArea" class="compare-box" hidden>
+          <label class="field-label">Document B (to compare against)</label>
+          <label class="dropzone dropzone-compact" id="dropzoneB">
+            <input type="file" id="fileInputB" name="file_b" accept=".pdf,.docx,.txt,.md,.csv" hidden>
+            <strong id="dropTitleB">Drop Document B here or click to browse</strong>
+            <small id="dropSubtitleB">Optional if pasting Document B below</small>
+          </label>
+          <textarea id="pastedTextB" name="pasted_text_b" rows="4" maxlength="100000" style="margin-top:10px" placeholder="Or paste Document B text here..."></textarea>
+        </div>
+
+        <div class="controls-row">
+          <label>Output length
+            <select id="lengthSelect" name="length">
+              {% for opt in lengths %}
+              <option value="{{ opt.key }}" {{ 'selected' if opt.key == 'balanced' else '' }}>{{ opt.label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Tone &amp; audience
+            <select id="toneSelect" name="tone">
+              {% for opt in tones %}
+              <option value="{{ opt.key }}" {{ 'selected' if opt.key == 'general' else '' }}>{{ opt.label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+
+        <label class="field-label" for="engineSelect">Analysis engine</label>
+        <select id="engineSelect" name="engine">
+          <option value="auto">Auto (uses OpenAI if key works, else Built-in Local)</option>
+          <option value="local">Built-in Local Engine (No API key required)</option>
+          {% if ai_configured %}
+          <option value="openai">OpenAI API only</option>
+          {% endif %}
+        </select>
+
+        <label class="save-toggle">
+          <input type="checkbox" id="saveHistory" name="save_history" value="true">
+          <span>Save result to my account history (raw file is never stored)</span>
+        </label>
+
+        <button class="button button-primary full-width submit-main" id="submitBtn" type="submit">Run Executive Summary →</button>
+      </form>
+
+      <div id="status" class="status-message" role="status" aria-live="polite" hidden></div>
+    </article>
+
+    <article class="panel result-panel">
+      <div class="result-head">
+        <div>
+          <div class="eyebrow">Your Results</div>
+          <h3 id="resultTitle">Ready when you are</h3>
+        </div>
+        <span class="result-icon">✧</span>
+      </div>
+      <p class="muted small" id="resultMeta">Your formatted output will appear here.</p>
+      <div class="result-keywords" id="resultKeywords" hidden></div>
+      <div id="resultText" class="result-text empty-result">
+        <strong>No analysis yet</strong>
+        <p class="small muted" style="margin:6px 0 0">Add a file or paste text on the left, customize your options, and run any of the 10 AI modes.</p>
+      </div>
+      <div class="result-actions" id="resultActions" hidden>
+        <button class="button button-secondary button-sm" id="copyBtn" type="button">Copy</button>
+        <button class="button button-secondary button-sm" id="downloadTxtBtn" type="button">Download .txt</button>
+        <button class="button button-secondary button-sm" id="downloadMdBtn" type="button">Download .md</button>
+        <button class="button button-secondary button-sm" id="printBtn" type="button">Print / PDF</button>
+      </div>
+    </article>
+  </section>
+
+  <!-- History Panel (Saved + Current Session) -->
+  <section class="panel history-panel" id="historyPanel">
+    <div class="history-head">
+      <div>
+        <h3>Analysis history</h3>
+        <p class="muted small" style="margin:0">Search your saved account results and temporary items from this session.</p>
+      </div>
+      <input type="search" id="historySearch" class="history-search" placeholder="Search filename or mode...">
+    </div>
+    <div class="history-list" id="historyList">
+      <p class="muted small" style="margin:0">No analyses yet. Check "Save result to my account history" to keep outputs across visits.</p>
+    </div>
+  </section>
+
+  <section class="privacy-note">
+    <strong>Privacy &amp; JWK Auth</strong>
+    <span>Uploaded files are parsed in memory and never saved to disk. API routes support both session cookies and <strong>{{ jwt_alg }}</strong> Bearer JWTs verified via <a href="{{ url_for('jwks') }}" target="_blank" style="text-decoration:underline">/.well-known/jwks.json</a> (kid: <code>{{ jwk_kid[:12] }}…</code>). Obtain a token with <code>POST /api/auth/token</code>.</span>
+  </section>
+</main>
+
+<footer class="footer">© 2026 DocuSense AI · Multi-theme intelligent document workspace</footer>
+
+<script>
+const form = document.getElementById('analyzeForm');
+const sourceTabs = document.querySelectorAll('.source-tab');
+const fileSourceBox = document.getElementById('fileSourceBox');
+const pasteSourceBox = document.getElementById('pasteSourceBox');
+const fileInput = document.getElementById('fileInput');
+const pastedText = document.getElementById('pastedText');
+const dropzone = document.getElementById('dropzone');
+
+const fileInputB = document.getElementById('fileInputB');
+const pastedTextB = document.getElementById('pastedTextB');
+const dropzoneB = document.getElementById('dropzoneB');
+
+const modeInput = document.getElementById('modeInput');
+const modeButtons = document.querySelectorAll('.mode-option-card');
+const questionArea = document.getElementById('questionArea');
+const questionInput = document.getElementById('question');
+const languageArea = document.getElementById('languageArea');
+const compareArea = document.getElementById('compareArea');
+const submitBtn = document.getElementById('submitBtn');
+const statusBox = document.getElementById('status');
+
+const inspectCard = document.getElementById('inspectCard');
+const inspectStats = document.getElementById('inspectStats');
+const inspectKeywords = document.getElementById('inspectKeywords');
+
+const resultTitle = document.getElementById('resultTitle');
+const resultMeta = document.getElementById('resultMeta');
+const resultKeywords = document.getElementById('resultKeywords');
+const resultText = document.getElementById('resultText');
+const resultActions = document.getElementById('resultActions');
+const historyList = document.getElementById('historyList');
+const historySearch = document.getElementById('historySearch');
+
+let activeSource = 'file';
+let latestResult = '';
+let latestBaseName = 'docusense-result';
+let currentModeLabel = 'Executive Summary';
+let processedCount = 0;
+let sessionHistory = [];
+let savedHistory = [];
+
+function showStatus(message, type = 'info') {
+  statusBox.hidden = false;
+  statusBox.className = `status-message ${type}`;
+  statusBox.textContent = message;
+}
+
+function updateFileLabel(file, titleId, subId, defaultTitle, defaultSub) {
+  document.getElementById(titleId).textContent = file ? file.name : defaultTitle;
+  document.getElementById(subId).textContent = file ? `${(file.size / 1024).toFixed(1)} KB selected` : defaultSub;
+}
+
+function wireDropzone(zone, input, titleId, subId, defaultTitle, defaultSub) {
+  input.addEventListener('change', () => updateFileLabel(input.files[0], titleId, subId, defaultTitle, defaultSub));
+  ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => {
+    e.preventDefault();
+    zone.classList.add('dragover');
+  }));
+  ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, e => {
+    e.preventDefault();
+    zone.classList.remove('dragover');
+  }));
+  zone.addEventListener('drop', e => {
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    updateFileLabel(file, titleId, subId, defaultTitle, defaultSub);
+  });
+}
+
+wireDropzone(dropzone, fileInput, 'dropTitle', 'dropSubtitle', 'Drop your file here or click to browse', 'PDF, DOCX, TXT, MD, or CSV');
+wireDropzone(dropzoneB, fileInputB, 'dropTitleB', 'dropSubtitleB', 'Drop Document B here or click to browse', 'Optional if pasting Document B below');
+
+sourceTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    activeSource = tab.dataset.source;
+    sourceTabs.forEach(t => t.classList.toggle('active', t === tab));
+    fileSourceBox.hidden = activeSource !== 'file';
+    pasteSourceBox.hidden = activeSource !== 'paste';
+  });
+});
+
+document.getElementById('clearInputBtn').addEventListener('click', () => {
+  fileInput.value = '';
+  pastedText.value = '';
+  fileInputB.value = '';
+  pastedTextB.value = '';
+  updateFileLabel(null, 'dropTitle', 'dropSubtitle', 'Drop your file here or click to browse', 'PDF, DOCX, TXT, MD, or CSV');
+  updateFileLabel(null, 'dropTitleB', 'dropSubtitleB', 'Drop Document B here or click to browse', 'Optional if pasting Document B below');
+  inspectCard.hidden = true;
+});
+
+function setMode(key, label) {
+  modeInput.value = key;
+  currentModeLabel = label;
+  modeButtons.forEach(btn => {
+    const active = btn.dataset.mode === key;
+    btn.classList.toggle('selected', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  questionArea.hidden = key !== 'ask';
+  languageArea.hidden = key !== 'translate';
+  compareArea.hidden = key !== 'compare';
+  submitBtn.textContent = key === 'ask' ? 'Answer my question →' : `Run ${label} →`;
+}
+
+modeButtons.forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode, btn.dataset.label)));
+
+function buildActiveFormData() {
+  const fd = new FormData(form);
+  if (activeSource === 'file') {
+    fd.delete('pasted_text');
+  } else {
+    fd.delete('file');
+  }
+  return fd;
+}
+
+function renderKeywordChips(container, keywords) {
+  container.textContent = '';
+  if (!keywords || !keywords.length) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  keywords.forEach(k => {
+    const chip = document.createElement('span');
+    chip.className = 'keyword-chip';
+    chip.textContent = `${k.word} (${k.count})`;
+    container.appendChild(chip);
+  });
+}
+
+document.getElementById('inspectBtn').addEventListener('click', async () => {
+  const fd = buildActiveFormData();
+  showStatus('Inspecting document locally...', 'info');
+  try {
+    const res = await fetch('/api/inspect', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not inspect document.');
+    inspectCard.hidden = false;
+    inspectStats.textContent = '';
+    [
+      `${data.word_count.toLocaleString()} words`,
+      `${data.characters.toLocaleString()} chars`,
+      `${data.sentence_count.toLocaleString()} sentences`,
+      `~${data.page_estimate} pages`,
+      `~${data.reading_minutes} min read`
+    ].forEach(label => {
+      const span = document.createElement('span');
+      span.textContent = label;
+      inspectStats.appendChild(span);
+    });
+    renderKeywordChips(inspectKeywords, data.top_keywords);
+    showStatus(`Inspected "${data.filename}" instantly (no AI credits used).`, 'success');
+  } catch (err) {
+    showStatus(err.message || 'Inspection failed.', 'error');
+  }
+});
+
+/* Safe DOM formatter: renders ## headings, - bullets, and **bold** without innerHTML */
+function appendInlineFormatted(parent, text) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  parts.forEach(part => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      const strong = document.createElement('strong');
+      strong.textContent = part.slice(2, -2);
+      parent.appendChild(strong);
+    } else if (part) {
+      parent.appendChild(document.createTextNode(part));
+    }
+  });
+}
+
+function renderFormattedResult(container, rawText) {
+  container.textContent = '';
+  container.classList.remove('empty-result');
+  const lines = rawText.split(/\r?\n/);
+  let currentList = null;
+
+  const flushList = () => {
+    if (currentList) {
+      container.appendChild(currentList);
+      currentList = null;
+    }
+  };
+
+  lines.forEach(rawLine => {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      return;
+    }
+    if (line.startsWith('#')) {
+      flushList();
+      const heading = document.createElement('h4');
+      heading.className = 'res-heading';
+      heading.textContent = line.replace(/^#+\s*/, '');
+      container.appendChild(heading);
+    } else if (/^[-*•]\s+/.test(line)) {
+      if (!currentList) {
+        currentList = document.createElement('ul');
+        currentList.className = 'res-list';
+      }
+      const li = document.createElement('li');
+      appendInlineFormatted(li, line.replace(/^[-*•]\s+/, ''));
+      currentList.appendChild(li);
+    } else {
+      flushList();
+      const p = document.createElement('p');
+      p.className = 'res-para';
+      appendInlineFormatted(p, line);
+      container.appendChild(p);
+    }
+  });
+  flushList();
+}
+
+function displayAnalysis(entry) {
+  latestResult = entry.result;
+  latestBaseName = `docusense-${entry.mode}`;
+  resultTitle.textContent = entry.result_title;
+  const wordPart = entry.word_count ? ` · ${entry.word_count.toLocaleString()} words (~${entry.reading_minutes} min read)` : '';
+  const enginePart = entry.engine_label ? ` · ${entry.engine_label}` : '';
+  resultMeta.textContent = `${entry.filename} · ${entry.mode_label}${wordPart}${enginePart}`;
+  renderKeywordChips(resultKeywords, entry.top_keywords || []);
+  renderFormattedResult(resultText, entry.result);
+  resultActions.hidden = false;
+  if (entry.reading_minutes) {
+    document.getElementById('lastReadTime').textContent = `${entry.reading_minutes} min`;
+  }
+}
+
+function renderHistory() {
+  const query = (historySearch.value || '').trim().toLowerCase();
+  const combined = [
+    ...sessionHistory.filter(e => !e.saved),
+    ...savedHistory
+  ].filter(item => {
+    if (!query) return true;
+    return (
+      item.filename.toLowerCase().includes(query) ||
+      item.mode_label.toLowerCase().includes(query) ||
+      item.result_title.toLowerCase().includes(query)
+    );
+  });
+
+  document.getElementById('savedCount').textContent = savedHistory.length;
+  historyList.textContent = '';
+
+  if (!combined.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.style.margin = '0';
+    empty.textContent = query ? 'No history entries match your search.' : 'No analyses yet. Check "Save result to my account history" to keep outputs across visits.';
+    historyList.appendChild(empty);
+    return;
+  }
+
+  combined.forEach(entry => {
+    const row = document.createElement('div');
+    row.className = 'history-item';
+
+    const info = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = `${entry.filename} — ${entry.mode_label}`;
+    const badge = document.createElement('span');
+    badge.className = 'history-badge';
+    badge.textContent = entry.saved ? 'Saved' : 'Session';
+    title.appendChild(badge);
+
+    const meta = document.createElement('small');
+    meta.textContent = `${entry.timestamp || ''} · ${(entry.word_count || 0).toLocaleString()} words`;
+    info.appendChild(title);
+    info.appendChild(meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'history-actions';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'button button-secondary button-sm';
+    openBtn.textContent = 'View';
+    openBtn.addEventListener('click', () => {
+      displayAnalysis(entry);
+      resultTitle.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    actions.appendChild(openBtn);
+
+    if (entry.saved && entry.id) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'button button-danger button-sm';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        try {
+          const res = await fetch(`/api/history/${entry.id}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('Could not delete item.');
+          savedHistory = savedHistory.filter(i => i.id !== entry.id);
+          renderHistory();
+          showStatus('Deleted saved analysis from history.', 'success');
+        } catch (err) {
+          showStatus(err.message || 'Delete failed.', 'error');
+        }
+      });
+      actions.appendChild(delBtn);
+    }
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    historyList.appendChild(row);
+  });
+}
+
+async function loadSavedHistory() {
+  try {
+    const res = await fetch('/api/history');
+    if (!res.ok) return;
+    const data = await res.json();
+    savedHistory = data.items || [];
+    renderHistory();
+  } catch {
+    /* ignore initial history load issues */
+  }
+}
+
+historySearch.addEventListener('input', renderHistory);
+loadSavedHistory();
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (activeSource === 'file' && !fileInput.files[0]) {
+    return showStatus('Please choose a document to upload or switch to Paste text.', 'error');
+  }
+  if (activeSource === 'paste' && !pastedText.value.trim()) {
+    return showStatus('Please paste some text before running analysis.', 'error');
+  }
+  if (modeInput.value === 'ask' && !questionInput.value.trim()) {
+    return showStatus('Enter a question about the document.', 'error');
+  }
+  if (modeInput.value === 'compare' && !fileInputB.files[0] && !pastedTextB.value.trim()) {
+    return showStatus('Upload or paste Document B to compare two documents.', 'error');
+  }
+
+  const fd = buildActiveFormData();
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Analyzing document...';
+  showStatus('Processing your document and contacting the AI service. This may take a moment.', 'info');
+
+  try {
+    const response = await fetch('/api/analyze', { method: 'POST', body: fd });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Document analysis failed.');
+
+    const entry = {
+      ...result,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+    displayAnalysis(entry);
+    if (entry.saved) {
+      savedHistory.unshift(entry);
+    } else {
+      sessionHistory.unshift(entry);
+      if (sessionHistory.length > 10) sessionHistory.pop();
+    }
+    renderHistory();
+
+    processedCount += 1;
+    document.getElementById('processedCount').textContent = processedCount;
+    const extra = entry.fallback_reason ? ` (${entry.fallback_reason})` : '';
+    showStatus(`Done via ${entry.engine_label || 'local engine'}! ${entry.mode_label} is ready${entry.saved ? ' and saved to history' : ''}.${extra}`, 'success');
+  } catch (error) {
+    showStatus(error.message || 'Could not process the document.', 'error');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = modeInput.value === 'ask' ? 'Answer my question →' : `Run ${currentModeLabel} →`;
+  }
+});
+
+function triggerDownload(content, ext, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${latestBaseName}.${ext}`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById('copyBtn').addEventListener('click', async () => {
+  if (!latestResult) return;
+  try {
+    await navigator.clipboard.writeText(latestResult);
+    showStatus('Result copied to clipboard.', 'success');
+  } catch {
+    showStatus('Clipboard access failed. Select the result text and copy it.', 'error');
+  }
+});
+
+document.getElementById('downloadTxtBtn').addEventListener('click', () => {
+  if (!latestResult) return;
+  triggerDownload(latestResult, 'txt', 'text/plain;charset=utf-8');
+});
+
+document.getElementById('downloadMdBtn').addEventListener('click', () => {
+  if (!latestResult) return;
+  const header = `# ${resultTitle.textContent}\n_${resultMeta.textContent}_\n\n`;
+  triggerDownload(header + latestResult, 'md', 'text/markdown;charset=utf-8');
+});
+
+document.getElementById('printBtn').addEventListener('click', () => {
+  if (!latestResult) return;
+  window.print();
+});
+</script>
+</body>
+</html>
