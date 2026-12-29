@@ -1,24 +1,30 @@
 # DocuSense AI
 
-An AI-powered document workspace built with **Python** and **Flask** to make working with documents faster and more accessible. DocuSense AI brings document summarization, document comparison, and PDF question answering into one place, with an emphasis on cost-efficient processing.
+**A cost-conscious document workspace built with Python and Flask.** Upload a document, choose an analysis mode, and turn lengthy content into useful summaries, answers, notes, and comparisons — with a built-in local analysis engine that works without an external API key.
 
-## ✨ Features
+## Highlights
 
-- **Document summarization** — turn lengthy documents into concise, readable summaries.
-- **Document comparison** — compare two documents and identify important similarities and differences.
-- **PDF question answering** — ask questions about an uploaded PDF and get context-based answers.
-- **Cost-conscious design** — designed to remain useful while minimizing dependence on paid external AI API calls.
-- **Web-based workspace** — access document tools through a Flask-powered application.
+- **10 document analysis modes:** Executive Summary, Document Q&A, Key Takeaways, Action Items, Study Notes, Plain English, Email Summary, Slide Outline, Translate Summary, and Compare 2 Docs.
+- **Local-first processing:** the built-in analyzer supports core workflows without requiring a paid LLM API.
+- **Optional AI enhancement:** configure an OpenAI API key to enable LLM-powered outputs; Auto mode can fall back to local analysis when the API is unavailable.
+- **Multiple document formats:** PDF, DOCX, TXT, Markdown, and CSV, plus pasted text.
+- **Document comparison:** identify shared content, additions, removals, and notable differences between two documents.
+- **Authentication:** Flask session authentication and RS256 JWT access tokens, with a public JWK endpoint.
+- **User-controlled history:** save analysis results only when the history option is selected.
+- **Export options:** export results as TXT or Markdown, or use browser print/PDF.
+- **Four interface themes:** Indigo, Midnight Dark, Ocean Teal, and Sage Classic.
 
-## 🧰 Tech Stack
+## Tech Stack
 
-- Python
+- Python 3.10+
 - Flask
-- HTML, CSS and JavaScript
-- PDF/document text extraction
-- AI-assisted document processing
+- HTML, CSS, JavaScript
+- SQLite
+- OpenAI Python SDK (optional)
+- PyJWT and cryptography (RS256/JWK authentication)
+- pypdf and python-docx (document extraction)
 
-## 🚀 Getting Started
+## Getting Started
 
 ### 1. Clone the repository
 
@@ -27,53 +33,90 @@ git clone https://github.com/raghaviA-62/DocuSense-AI.git
 cd DocuSense-AI
 ```
 
-### 2. Create and activate a virtual environment
+### 2. Create a virtual environment
 
-**Windows (PowerShell):**
+**Windows PowerShell**
 
 ```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-**macOS / Linux:**
+**macOS / Linux**
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
 ### 3. Install dependencies
 
-Once the project files are added, install the dependencies listed in the project:
-
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
+### 4. Configure environment variables (optional)
 
-If the application uses external services, create a local `.env` file using the variable names documented in the project. **Never commit API keys, passwords, secret keys, or other credentials.**
+The local analysis engine does not require an API key. To use optional OpenAI-powered analysis, create a local `.env` file in the project directory and configure:
 
-### 5. Run the application
+```env
+FLASK_SECRET_KEY=replace-with-a-long-random-secret
+OPENAI_API_KEY=your-openai-api-key
+OPENAI_MODEL=gpt-4o-mini
+FLASK_DEBUG=false
+COOKIE_SECURE=false
+```
 
-Use the run command documented in the project source. The exact entry point will be added here after the application files are uploaded and verified.
+Use a unique, strong `FLASK_SECRET_KEY`. Keep your real `.env` file private; it is excluded by `.gitignore`. Set `COOKIE_SECURE=true` when serving the application over HTTPS.
 
-## 📁 Project Status
+### 5. Start the application
 
-The repository currently contains the project overview. Application source files and verified setup instructions will be added next.
+```bash
+python app.py
+```
 
-## 🔐 Security
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser.
 
-- Keep `.env` and all credentials out of version control.
-- Do not upload private documents, user data, or local database files.
-- Review configuration files before publishing the repository.
+## Project Structure
 
-## 👩‍💻 Author
+```text
+DocuSense-AI/
+├── app.py                 # Flask application and API routes
+├── jwk_auth.py            # JWK/JWT authentication helpers
+├── local_analyzer.py      # Offline/local document analysis engine
+├── requirements.txt       # Python dependencies
+├── templates/
+│   ├── landing.html       # Landing page
+│   ├── auth.html          # Authentication interface
+│   └── index.html         # Document workspace
+└── static/
+    ├── style.css          # Application styles and themes
+    └── theme.js           # Theme behavior
+```
+
+## Authentication API
+
+- `GET /.well-known/jwks.json` — returns the public JWK Set.
+- `POST /api/auth/token` — issues an RS256 bearer access token.
+- `GET /api/auth/me` — returns the authenticated user's profile.
+- Protected `/api/*` endpoints accept the Flask session or a bearer JWT.
+
+## Security Notes
+
+This project is intended as a local development starter. Before deploying it publicly:
+
+- Run behind HTTPS and enable secure cookies.
+- Set a strong, unique Flask secret key.
+- Keep private keys, API keys, local databases, and uploaded documents out of Git.
+- Add CSRF protection and rate limiting where appropriate.
+- Use a production WSGI server rather than Flask's development server.
+- Review authentication, session, and data-retention behavior for your deployment requirements.
+
+## Author
 
 **Raghavikasini A**  
-GitHub: [@raghaviA-62](https://github.com/raghaviA-62)
+[GitHub: @raghaviA-62](https://github.com/raghaviA-62)
 
 ---
 
-*DocuSense AI — making document understanding simpler and more accessible.*
+*DocuSense AI — understand documents, not just read them.*
